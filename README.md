@@ -1,73 +1,55 @@
 # js-murmurhash3
 
-Fast 32-bit MurmurHash3 hashing for ASCII strings.
+**Fast, predictable 32-bit hashing for JavaScript.**
 
-## Overview
-
-This project provides a small JavaScript implementation of the MurmurHash3 32-bit non-cryptographic hash function.
-It is intended for fast hashing in modern JavaScript environments.
-
-## Features
-
-- 32-bit MurmurHash3 implementation for ASCII string input
-- Native ECMAScript module export with no runtime dependencies
-
-## Project Structure
-
-- `murmurhash3.js`: source module that exports the hashing functions
-- `murmurhash3.d.ts`: TypeScript declarations for the public API
-- `test/murmurhash3.test.js`: automated tests for the public hashing API
-- `package.json`: package metadata and project scripts
-
-## Requirements
-
-- A JavaScript runtime with ECMAScript module support
-- Support for `Math.imul`
+An implementation of MurmurHash3 for ASCII strings, suitable for hash-based data structures, Bloom filters,
+and deterministic bucketing.
 
 ## Installation
 
-This project can be used either from local source files or as a standard npm package.
-
-### Package Manager
-
-```bash
+```sh
 npm install js-murmurhash3
 ```
 
-### Local Files
-
-Copy murmurhash3.js into your project, then import it from your local source tree.
+The package provides an ECMAScript module and TypeScript declarations. For direct use, you can also copy
+[`murmurhash3.js`](murmurhash3.js) into your project and import it locally.
 
 ## Usage
 
-Import the hashing function from the source that matches your installation method.
-
-### npm Package
-
-```javascript
+```js
 import { murmurHash3_32 } from 'js-murmurhash3';
 
-const hashFromString = murmurHash3_32('example-key', 12345);
+murmurHash3_32('hello');        // 613153351
+murmurHash3_32('hello', 12345); // 1321914039
 ```
 
-### Local File Import
+### `murmurHash3_32(key, seed = 0)`
 
-```javascript
-import { murmurHash3_32 } from './murmurhash3.js';
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `key` | `string` | ASCII string to hash. |
+| `seed` | `number` | Optional seed, converted to an unsigned 32-bit integer. Defaults to `0`. |
 
-const hashFromString = murmurHash3_32('example-key', 12345);
-```
+Returns an unsigned 32-bit integer (`0` to `4294967295`).
 
-> *Note: `murmurHash3_32` is designed for ASCII strings. Non-ASCII code units are truncated to 8-bit values before hashing.*
+> [!NOTE]
+> Non-ASCII UTF-16 code units are truncated to their lowest eight bits. This implementation does not encode Unicode
+> strings as UTF-8 before hashing.
 
-## Testing
+> [!WARNING]
+> MurmurHash3 is not a cryptographic hash function. Do not use it to store passwords, sign data or verify data authenticity.
 
-Run the automated test suite with:
+## Development
 
-```bash
+```sh
+git clone https://github.com/tanguylegazon/js-murmurhash3.git
+cd js-murmurhash3
 npm test
 ```
 
+The test suite checks reference vectors, deterministic results, seed behavior and non-ASCII input handling.
+A JavaScript runtime supporting ECMAScript modules and `Math.imul()` is required.
+
 ## License
 
-This project is licensed under the terms of the MIT License. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
