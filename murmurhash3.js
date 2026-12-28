@@ -14,7 +14,7 @@
 function murmurHash3_32(key, seed = 0) {
     const len = key.length;
     const c1 = 0xcc9e2d51, c2 = 0x1b873593;
-    let h1 = seed >>> 0;
+    let h1 = seed | 0;
     let i = 0;
     const limit = len & ~3;
 
@@ -29,7 +29,7 @@ function murmurHash3_32(key, seed = 0) {
         k1 = Math.imul(k1, c2);
         h1 ^= k1;
         h1 = (h1 << 13) | (h1 >>> 19);
-        h1 = Math.imul(h1, 5) + 0xe6546b64;
+        h1 = (Math.imul(h1, 5) + 0xe6546b64) | 0;
         i += 4;
     }
 
