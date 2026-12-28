@@ -50,7 +50,7 @@ npm test
 ```
 
 The test suite checks reference vectors, seed behavior, Unicode encoding and byte views.
-The Node.js 26 Quality lane also compares 4,096 pseudorandom inputs with
+The primary Quality lane (pinned in [`.node-version`](.node-version)) also compares 4,096 pseudorandom inputs with
 [SMHasher’s original C++ MurmurHash3_x86_32](https://github.com/aappleby/smhasher/blob/07bb4de10a63e8cc2e1724865454eba635742383/src/MurmurHash3.cpp).
 Set `MURMUR_CORPUS_SEED` to the uint32 value printed by that check to replay its corpus.
 
