@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, appendFileSync } from "node:fs";
+import { readFileSync, appendFileSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -131,28 +131,57 @@ export function verifyAudit(report, lock, version, integrity, source) {
 
 async function main() {
     const [mode, ...args] = process.argv.slice(2);
-    if (mode === "plan" || mode === "recheck") {
+    if (mode === "plan") {
+        const [operation, planFile] = args;
+        assert.ok(["verify", "release"].includes(operation));
+        const { planRelease } = await import("./github-release.mjs");
+        const packument = await readRegistry();
+        const plan = await planRelease(packument);
+        if (plan.version) releasePolicy({ name, version: plan.version }, packument);
+        writeFileSync(planFile, JSON.stringify(plan));
+        appendFileSync(process.env.GITHUB_OUTPUT,
+            `version=${plan.version ?? plan.previous}\nshould_publish=${operation === "release" && plan.version !== null}\n`);
+        console.log(plan.version ? `Candidate version ${plan.version}` : "No release required by the commit history");
+    } else if (mode === "stage" || mode === "pack") {
+        const [directory, version, report] = args;
+        versionParts(version);
         const manifest = JSON.parse(readFileSync("package.json", "utf8"));
-        const plan = releasePolicy(manifest, await readRegistry());
-        if (mode === "recheck") {
-            assert.equal(plan.version, args[0]);
-            assert.equal(plan.latest, args[1], "Registry latest changed since planning");
-            assert.equal(plan.unpublished, true, "Package version already exists; do not republish");
+        assert.equal(manifest.name, name);
+        manifest.version = version;
+        if (mode === "stage") {
+            mkdirSync(directory);
+            for (const file of inventory) {
+                if (file !== "package.json") copyFileSync(file, join(directory, file));
+            }
+            writeFileSync(join(directory, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
         } else {
-            const [operation] = args;
-            assert.ok(["verify", "release"].includes(operation));
-            appendFileSync(process.env.GITHUB_OUTPUT, `version=${plan.version}\nlatest=${plan.latest}\nshould_publish=${operation === "release" && plan.unpublished}\n`);
+            const integrity = verifyPack(JSON.parse(readFileSync(report, "utf8")), manifest, directory);
+            appendFileSync(process.env.GITHUB_OUTPUT, `integrity=${integrity}\n`);
         }
-    } else if (mode === "pack") {
-        const manifest = JSON.parse(readFileSync("package.json", "utf8"));
-        const integrity = verifyPack(JSON.parse(readFileSync(args[0], "utf8")), manifest, args[1]);
-        appendFileSync(process.env.GITHUB_OUTPUT, `integrity=${integrity}\n`);
+    } else if (mode === "prepare-publish" || mode === "publish-github") {
+        const [directory, version, integrity] = args;
+        versionParts(version);
+        const plan = JSON.parse(readFileSync(join(directory, "release-plan.json"), "utf8"));
+        assert.equal(plan.version, version);
+        const tarball = join(directory, `${name}-${version}.tgz`);
+        assert.equal(integrityOf(readFileSync(tarball)), integrity, "Validated tarball SHA512 differs");
+        const { preparePublish, publishGitHub } = await import("./github-release.mjs");
+        if (mode === "prepare-publish") {
+            const publish = await preparePublish(plan, integrity, await readRegistry(), releasePolicy);
+            if (publish) {
+                const state = releasePolicy({ name, version }, await readRegistry());
+                assert.ok(state.unpublished && state.latest === plan.previous, "Registry changed after recording publish intent");
+            }
+            appendFileSync(process.env.GITHUB_OUTPUT, `publish=${publish}\n`);
+        } else {
+            await publishGitHub(plan, integrity, tarball, directory);
+        }
     } else if (mode === "verify") {
         await verifyPublished(args[0], args[1]);
     } else if (mode === "audit") {
         verifyAudit(JSON.parse(readFileSync(args[3], "utf8")), JSON.parse(readFileSync(args[4], "utf8")), args[0], args[1], args[2]);
         console.log("npm signature and exact source provenance verified.");
-    } else throw Error("Expected plan, recheck, pack, verify or audit");
+    } else throw Error("Unknown npm release command");
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();
