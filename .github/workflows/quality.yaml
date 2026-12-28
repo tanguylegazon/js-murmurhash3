@@ -23,22 +23,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: ['22', '24', '26']
+        include:
+          - node-version: '22'
+          - node-version: '24'
+          - node-version: '26'
+            primary: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ matrix.node-version == '26' && github.event_name == 'push' && '0' || '1' }}
+          fetch-depth: ${{ matrix.primary && github.event_name == 'push' && '0' || '1' }}
 
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ matrix.node-version == '26' && '26.15.1' || matrix.node-version }}
+          node-version: ${{ !matrix.primary && matrix.node-version || '' }}
+          node-version-file: ${{ matrix.primary && '.node-version' || '' }}
           package-manager-cache: false
 
       - name: Lint commit messages
-        if: matrix.node-version == '26' && github.event_name != 'workflow_dispatch'
+        if: matrix.primary && github.event_name != 'workflow_dispatch'
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           BEFORE: ${{ github.event.before }}
@@ -54,7 +59,7 @@ jobs:
         run: npm test
 
       - name: Compare seeded inputs with the original SMHasher
-        if: matrix.node-version == '26'
+        if: matrix.primary
         run: |
           oracle_dir=$(mktemp -d)
           upstream=https://raw.githubusercontent.com/aappleby/smhasher/07bb4de10a63e8cc2e1724865454eba635742383/src

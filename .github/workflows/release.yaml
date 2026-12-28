@@ -18,6 +18,7 @@ on:
       - '.github/workflows/release.yaml'
       - 'scripts/**'
       - 'test/npm-release.test.js'
+      - '.node-version'
       - 'package.json'
       - 'package-lock.json'
       - 'murmurhash3.js'
@@ -54,7 +55,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.15.1'
+          node-version-file: .node-version
           package-manager-cache: false
 
       - name: Install locked release tools
@@ -132,7 +133,7 @@ jobs:
       - name: Set up Node.js for trusted publishing
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.15.1'
+          node-version-file: .node-version
           package-manager-cache: false
 
       - name: Install locked release tools
@@ -178,7 +179,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.15.1'
+          node-version-file: .node-version
           package-manager-cache: false
 
       - name: Verify published bytes, latest and provenance
@@ -209,7 +210,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.15.1'
+          node-version-file: .node-version
           package-manager-cache: false
 
       - name: Install locked release tools
