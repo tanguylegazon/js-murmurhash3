@@ -53,6 +53,24 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Compare seeded inputs with the original SMHasher
+        if: matrix.node-version == '26'
+        run: |
+          oracle_dir=$(mktemp -d)
+          upstream=https://raw.githubusercontent.com/aappleby/smhasher/07bb4de10a63e8cc2e1724865454eba635742383/src
+          for file in MurmurHash3.cpp MurmurHash3.h; do
+            curl --fail --silent --show-error --retry 3 "$upstream/$file" -o "$oracle_dir/$file"
+          done
+          (
+            cd "$oracle_dir"
+            sha256sum --check <<'SHA256'
+          30f121ed155ebf336af398aabb7d8d157afdfafc8d981e7b48d2a1ceb4b63e4e  MurmurHash3.cpp
+          9af2003e3885c841fa0ac08cb5d5f31541ee9d793f8a9c4a4f771f43fb0d6f41  MurmurHash3.h
+          SHA256
+          )
+          g++ -O2 -I "$oracle_dir" "$oracle_dir/MurmurHash3.cpp" scripts/smhasher-oracle.cpp -o "$oracle_dir/oracle"
+          node scripts/smhasher.check.mjs "$oracle_dir/oracle"
+
       - name: Validate package contents
         run: |
           mkdir "$RUNNER_TEMP/package"

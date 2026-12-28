@@ -39,15 +39,41 @@ test('murmurHash3_32 changes when the seed changes', () => {
     assert.notEqual(murmurHash3_32(key, 0), murmurHash3_32(key, 1));
 });
 
-test('non-ASCII code units are truncated to 8-bit values before hashing', () => {
-    const euro = '\u20AC';
-    const euroLowByte = String.fromCharCode(euro.charCodeAt(0) & 0xff);
-    assert.equal(murmurHash3_32(euro), murmurHash3_32(euroLowByte));
+test('Unicode text is hashed as UTF-8', () => {
+    const examples = [
+        ['é', [0xc3, 0xa9], [269551495, 3989255945]],
+        ['abc😀', [0x61, 0x62, 0x63, 0xf0, 0x9f, 0x98, 0x80], [3692932129, 1482545966]],
+        ['abcd😀', [0x61, 0x62, 0x63, 0x64, 0xf0, 0x9f, 0x98, 0x80], [3823015945, 866648677]],
+        ['abcd\ud800', [0x61, 0x62, 0x63, 0x64, 0xef, 0xbf, 0xbd], [1003156150, 968372595]],
+        ['\udc00', [0xef, 0xbf, 0xbd], [3063719617, 245916445]],
+    ];
+    for (const [text, bytes, expected] of examples) {
+        assert.equal(murmurHash3_32(text), expected[0]);
+        assert.equal(murmurHash3_32(Uint8Array.from(bytes)), expected[0]);
+        assert.equal(murmurHash3_32(text, 0xffffffff), expected[1]);
+        assert.equal(murmurHash3_32(Uint8Array.from(bytes), 0xffffffff), expected[1]);
+    }
+});
 
-    const smile = '\uD83D\uDE00';
-    const smileLowBytes = String.fromCharCode(
-        smile.charCodeAt(0) & 0xff,
-        smile.charCodeAt(1) & 0xff
-    );
-    assert.equal(murmurHash3_32(smile), murmurHash3_32(smileLowBytes));
+test('byte views hash only their contents, including each tail length', () => {
+    const guarded = Uint8Array.of(255, 97, 98, 99, 100, 101, 102, 103, 254);
+    for (let length = 0; length <= 7; length++) {
+        const view = guarded.subarray(1, 1 + length);
+        const text = 'abcdefg'.slice(0, length);
+        assert.equal(murmurHash3_32(view), murmurHash3_32(text));
+        assert.equal(murmurHash3_32(view, 0xffffffff), murmurHash3_32(text, 0xffffffff));
+    }
+});
+
+test('unsupported inputs and invalid views throw TypeError', () => {
+    const detached = new Uint8Array(1);
+    structuredClone(detached.buffer, { transfer: [detached.buffer] });
+    const buffer = new ArrayBuffer(4, { maxByteLength: 8 });
+    const outOfBounds = new Uint8Array(buffer, 1, 2);
+    buffer.resize(1);
+
+    for (const input of [null, {}, [], 123, new Uint16Array(1), new DataView(buffer), detached, outOfBounds]) {
+        assert.throws(() => murmurHash3_32(input), TypeError);
+    }
+    assert.equal(murmurHash3_32(new Uint8Array(0)), 0);
 });
