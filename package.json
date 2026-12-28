@@ -1,6 +1,6 @@
 {
   "name": "js-murmurhash3",
-  "version": "1.0.0",
+  "private": true,
   "description": "Fast MurmurHash3 32-bit hashing for ASCII strings.",
   "type": "module",
   "main": "./murmurhash3.js",
@@ -23,9 +23,11 @@
   "sideEffects": false,
   "keywords": [
     "murmurhash3",
-    "murmur",
+    "murmurhash",
     "hash",
-    "hashing",
+    "hash-function",
+    "non-cryptographic",
+    "32-bit",
     "bloom-filter"
   ],
   "repository": {
@@ -36,5 +38,11 @@
     "url": "https://github.com/tanguylegazon/js-murmurhash3/issues"
   },
   "homepage": "https://github.com/tanguylegazon/js-murmurhash3#readme",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@semantic-release/commit-analyzer": "14.0.0",
+    "@semantic-release/release-notes-generator": "15.0.1",
+    "conventional-changelog-conventionalcommits": "10.4.3",
+    "semver": "7.8.6"
+  }
 }

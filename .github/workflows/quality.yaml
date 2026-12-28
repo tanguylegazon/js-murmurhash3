@@ -39,14 +39,8 @@ jobs:
         run: npm test
 
       - name: Validate package contents
-        shell: bash
         run: |
-          npm pack --dry-run --ignore-scripts --json | node --input-type=module -e '
-            import assert from "node:assert/strict";
-            import { readFileSync } from "node:fs";
-            const packs = JSON.parse(readFileSync(0, "utf8"));
-            assert.equal(packs.length, 1);
-            assert.deepEqual(packs[0].files.map(({ path }) => path).sort(), [
-              "LICENSE", "README.md", "murmurhash3.d.ts", "murmurhash3.js", "package.json"
-            ]);
-          '
+          mkdir "$RUNNER_TEMP/package"
+          node scripts/npm-release.mjs stage "$RUNNER_TEMP/staging" 0.0.0
+          npm pack "$RUNNER_TEMP/staging" --ignore-scripts --offline --json --pack-destination "$RUNNER_TEMP/package" > "$RUNNER_TEMP/pack.json"
+          node scripts/npm-release.mjs pack "$RUNNER_TEMP/package" 0.0.0 "$RUNNER_TEMP/pack.json"

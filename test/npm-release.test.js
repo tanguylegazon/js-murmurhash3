@@ -78,7 +78,7 @@ test("official audit requires exact signed registry package, source, workflow an
         _type:"https://in-toto.io/Statement/v1",predicateType:"https://slsa.dev/provenance/v1",
         subject:[{name:`pkg:npm/${name}@${version}`,digest:{sha512:createHash("sha512").update(bytes).digest("hex")}}],
         predicate:{buildDefinition:{buildType:"https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
-            externalParameters:{workflow:{ref:"refs/heads/main",repository:"https://github.com/tanguylegazon/js-murmurhash3",path:".github/workflows/distribute.yaml"}},
+            externalParameters:{workflow:{ref:"refs/heads/main",repository:"https://github.com/tanguylegazon/js-murmurhash3",path:".github/workflows/release.yaml"}},
             resolvedDependencies:[{uri:"git+https://github.com/tanguylegazon/js-murmurhash3@refs/heads/main",digest:{gitCommit:source}}],
         }},
     };
