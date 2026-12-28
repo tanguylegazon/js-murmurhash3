@@ -1,7 +1,7 @@
 {
   "name": "js-murmurhash3",
   "private": true,
-  "description": "Fast MurmurHash3 32-bit hashing for ASCII strings.",
+  "description": "Fast MurmurHash3 32-bit hashing for UTF-8 strings and bytes.",
   "type": "module",
   "main": "./murmurhash3.js",
   "types": "./murmurhash3.d.ts",
