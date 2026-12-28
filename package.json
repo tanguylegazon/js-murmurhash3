@@ -40,6 +40,8 @@
   "homepage": "https://github.com/tanguylegazon/js-murmurhash3#readme",
   "license": "MIT",
   "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
     "@semantic-release/commit-analyzer": "14.0.0",
     "@semantic-release/release-notes-generator": "15.0.1",
     "conventional-changelog-conventionalcommits": "10.4.3",
