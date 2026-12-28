@@ -2,58 +2,186 @@ name: Deploy for distribution
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Distribution operation
+        type: choice
+        default: verify
+        options:
+          - verify
+          - release
   push:
     branches:
       - main
     paths:
       - 'package.json'
+  pull_request:
+    paths:
+      - '.github/workflows/distribute.yaml'
+      - 'scripts/npm-release.mjs'
+      - 'test/npm-release.test.js'
+      - 'package.json'
+      - 'murmurhash3.js'
+      - 'murmurhash3.d.ts'
+      - 'LICENSE'
+      - 'README.md'
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
+
+concurrency:
+  group: distribution-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
+  queue: max
 
 jobs:
-  distribute:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
+  prepare:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.registry.outputs.version }}
+      latest: ${{ steps.registry.outputs.latest }}
+      should_publish: ${{ steps.registry.outputs.should_publish }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Install Node.js
-        uses: actions/setup-node@v6
+      - name: Checkout exact source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 'latest'
-          registry-url: https://registry.npmjs.org
+          persist-credentials: false
 
-      - name: Read package metadata
-        id: package
-        shell: bash
-        run: |
-          echo "name=$(node -p "require('./package.json').name")" >> "$GITHUB_OUTPUT"
-          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
 
-      - name: Check published version on npm
-        id: npm
-        shell: bash
-        run: |
-          if npm view "${{ steps.package.outputs.name }}@${{ steps.package.outputs.version }}" version >/dev/null 2>&1; then
-            echo "should_publish=false" >> "$GITHUB_OUTPUT"
-            echo "Version already published on npm. Skipping publish."
-          else
-            echo "should_publish=true" >> "$GITHUB_OUTPUT"
-            echo "Version not found on npm. Publishing is allowed."
-          fi
-
-      - name: Validate package contents
-        if: steps.npm.outputs.should_publish == 'true'
-        run: npm pack --dry-run
+      - name: Check existing version on the public registry
+        id: registry
+        env:
+          MODE: ${{ github.event_name == 'push' && 'release' || github.event_name == 'workflow_dispatch' && inputs.mode || 'verify' }}
+        run: node scripts/npm-release.mjs plan "$MODE"
 
       - name: Run tests
-        if: steps.npm.outputs.should_publish == 'true'
         run: npm test
 
-      - name: Publish package
-        if: steps.npm.outputs.should_publish == 'true'
-        run: npm publish
+      - name: Pack and verify exact package inventory
+        id: pack
+        run: |
+          mkdir "$RUNNER_TEMP/package"
+          npm pack --ignore-scripts --offline --json --pack-destination "$RUNNER_TEMP/package" > "$RUNNER_TEMP/pack.json"
+          node scripts/npm-release.mjs pack "$RUNNER_TEMP/pack.json" "$RUNNER_TEMP/package"
+
+      - name: Upload exact package for publication
+        id: upload
+        if: steps.registry.outputs.should_publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/package/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: prepare
+    if: github.ref == 'refs/heads/main' && needs.prepare.outputs.should_publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Verify signed main commit and exact Quality result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" | jq -e --arg sha "$GITHUB_SHA" \
+            '.sha == $sha and .commit.verification.verified == true and .commit.verification.reason == "valid"'
+          for attempt in {1..31}; do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/quality.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA")
+            if jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" 'any(.workflow_runs[]; .path == ".github/workflows/quality.yml" and .event == "push" and .head_branch == "main" and .head_sha == $sha and .head_repository.full_name == $repo and .status == "completed" and .conclusion == "success")' <<< "$runs" >/dev/null; then
+              exit 0
+            fi
+            if jq -e '.workflow_runs | length > 0 and all(.[]; .status == "completed")' <<< "$runs" >/dev/null; then
+              echo "Exact Quality did not pass; no publication."
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "Exact Quality did not complete; no publication."
+          exit 1
+
+      - name: Checkout exact signed source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js for trusted publishing
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+
+      - name: Download exact validated package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/package
+
+      - name: Recheck registry, source and exact package bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PREVIOUS: ${{ needs.prepare.outputs.latest }}
+          INTEGRITY: ${{ needs.prepare.outputs.integrity }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" = "$GITHUB_SHA"
+          node scripts/npm-release.mjs recheck "$VERSION" "$PREVIOUS"
+          actual=$(openssl dgst -sha512 -binary "$RUNNER_TEMP/package/js-murmurhash3-$VERSION.tgz" | openssl base64 -A)
+          test "sha512-$actual" = "$INTEGRITY"
+
+      # npm versions are immutable. If the publish response is uncertain, inspect
+      # the exact public version before a retry; never publish blindly.
+      - name: Publish reviewed package with provenance
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: npm publish "$RUNNER_TEMP/package/js-murmurhash3-$VERSION.tgz" --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org
+
+  verify:
+    needs: [prepare, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+
+      - name: Verify published bytes, latest and provenance
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          INTEGRITY: ${{ needs.prepare.outputs.integrity }}
+        run: |
+          node scripts/npm-release.mjs verify "$VERSION" "$INTEGRITY"
+          mkdir "$RUNNER_TEMP/audit"
+          printf '%s\n' '{"name":"release-verification","version":"0.0.0","private":true}' > "$RUNNER_TEMP/audit/package.json"
+          cd "$RUNNER_TEMP/audit"
+          npm install "js-murmurhash3@$VERSION" --save-exact --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          npm audit signatures --json --include-attestations --registry=https://registry.npmjs.org > audit.json
+          node "$GITHUB_WORKSPACE/scripts/npm-release.mjs" audit "$VERSION" "$INTEGRITY" "$GITHUB_SHA" audit.json package-lock.json
