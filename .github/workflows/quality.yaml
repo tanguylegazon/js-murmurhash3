@@ -2,6 +2,7 @@ name: Quality
 
 on:
   pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
   push:
     branches:
       - main
@@ -28,12 +29,26 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ matrix.node-version == '26' && github.event_name == 'push' && '0' || '1' }}
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: ${{ matrix.node-version == '26' && '26.15.1' || matrix.node-version }}
           package-manager-cache: false
+
+      - name: Lint commit messages
+        if: matrix.node-version == '26' && github.event_name != 'workflow_dispatch'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            printf '%s\n' "$PR_TITLE" | npm exec --no -- commitlint
+          else
+            npm exec --no -- commitlint --from "$BEFORE" --to "$GITHUB_SHA" --git-log-args=--no-merges
+          fi
 
       - name: Run tests
         run: npm test
