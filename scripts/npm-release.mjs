@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
 const name = "js-murmurhash3";
+const repository = "tanguylegazon/js-murmurhash3";
+const workflow = ".github/workflows/release.yaml";
 const registry = "https://registry.npmjs.org/";
 const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const inventory = ["LICENSE", "README.md", "murmurhash3.d.ts", "murmurhash3.js", "package.json"];
@@ -124,7 +126,7 @@ export function verifyAudit(report, lock, version, integrity, source) {
     const definition = statement.predicate.buildDefinition;
     assert.equal(definition.buildType, "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1");
     assert.deepEqual(definition.externalParameters.workflow, {
-        ref: "refs/heads/main", repository: "https://github.com/tanguylegazon/js-murmurhash3", path: ".github/workflows/distribute.yaml",
+        ref: "refs/heads/main", repository: `https://github.com/${repository}`, path: workflow,
     });
     assert.deepEqual(definition.resolvedDependencies, [{ uri: "git+https://github.com/tanguylegazon/js-murmurhash3@refs/heads/main", digest: { gitCommit: source } }]);
 }
@@ -145,9 +147,13 @@ async function main() {
     } else if (mode === "stage" || mode === "pack") {
         const [directory, version, report] = args;
         versionParts(version);
-        const manifest = JSON.parse(readFileSync("package.json", "utf8"));
-        assert.equal(manifest.name, name);
-        manifest.version = version;
+        const { name: packageName, private: privatePackage, version: sourceVersion, ...metadata } =
+            JSON.parse(readFileSync("package.json", "utf8"));
+        assert.equal(packageName, name);
+        assert.equal(privatePackage, true, "The source manifest must be private");
+        assert.equal(sourceVersion, undefined, "The release plan supplies the public package version");
+        delete metadata.devDependencies;
+        const manifest = { name, version, ...metadata };
         if (mode === "stage") {
             mkdirSync(directory);
             for (const file of inventory) {
@@ -163,6 +169,9 @@ async function main() {
         versionParts(version);
         const plan = JSON.parse(readFileSync(join(directory, "release-plan.json"), "utf8"));
         assert.equal(plan.version, version);
+        assert.equal(process.env.GITHUB_WORKFLOW_REF, `${repository}/${workflow}@refs/heads/main`);
+        assert.equal(process.env.GITHUB_WORKFLOW_SHA, plan.source);
+        assert.ok(["push", "workflow_dispatch"].includes(process.env.GITHUB_EVENT_NAME));
         const tarball = join(directory, `${name}-${version}.tgz`);
         assert.equal(integrityOf(readFileSync(tarball)), integrity, "Validated tarball SHA512 differs");
         const { preparePublish, publishGitHub } = await import("./github-release.mjs");
