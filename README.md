@@ -33,25 +33,13 @@ murmurHash3_32(Uint8Array.of(104, 101, 108, 108, 111)); // 613153351
 
 Returns an unsigned 32-bit integer (`0` to `4294967295`).
 
-Strings use [WHATWG UTF-8 encoding](https://encoding.spec.whatwg.org/#interface-textencoder).
+Strings are encoded as UTF-8.
 An unpaired surrogate encodes as U+FFFD. Text is used as supplied, without Unicode normalization.
 For a `Uint8Array`, only the bytes in the view are hashed, including when it starts at a nonzero offset.
 Unsupported input types and detached or out-of-bounds views throw `TypeError`.
 
 > [!WARNING]
 > MurmurHash3 is not a cryptographic hash function. Do not use it to store passwords, sign data or verify data authenticity.
-
-## Migrating from v1
-
-ASCII hashes and the seed behavior are unchanged. In v1, each non-ASCII UTF-16 code unit was truncated
-to its low eight bits. In v2, strings are encoded as UTF-8, so non-ASCII keys can hash differently.
-If you persist hashes of non-ASCII strings, recompute them from the original keys when migrating.
-To reproduce legacy hashes with v2, pass the low bytes explicitly.
-
-```js
-const legacyBytes = Uint8Array.from({ length: key.length }, (_, i) => key.charCodeAt(i) & 0xff);
-murmurHash3_32(legacyBytes, seed);
-```
 
 ## Development
 
